@@ -1,0 +1,123 @@
+@import "tailwindcss";
+
+@theme {
+  --color-emerald-brand: #045643;
+  --color-emerald-deep: #02382B;
+  --color-emerald-soft: #EBF2F0;
+  --color-gold-brand: #C9A24B;
+  --color-gold-light: #E6CF8E;
+  --color-gold-soft: #F7F1E1;
+  --color-crimson-tn: #C8102E;
+  --color-canvas: #FAF9F6;
+  --color-surface: #FFFFFF;
+  --color-stone-subtle: #F2F0EA;
+  --color-stone-border: #E5E2D9;
+  --color-ink: #12201C;
+  --color-ink-muted: #52615C;
+  --font-display: "Cairo", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-body: "Tajawal", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-latin: "Plus Jakarta Sans", "Cairo", system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-latin);
+    color: var(--color-ink);
+    background-color: var(--color-canvas);
+  }
+
+  html[dir="rtl"] {
+    font-family: var(--font-body);
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-latin);
+  }
+
+  html[dir="rtl"] h1,
+  html[dir="rtl"] h2,
+  html[dir="rtl"] h3,
+  html[dir="rtl"] h4,
+  html[dir="rtl"] .font-display {
+    font-family: var(--font-display);
+  }
+
+  button, a, select, input, textarea {
+    outline-color: #045643;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Smooth subtle motion respecting reduced-motion */
+@keyframes dm-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes dm-slide-in-end {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes dm-slide-in-start {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-dm-fade-up {
+  animation: dm-fade-up 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+[dir="rtl"] .animate-drawer-enter {
+  animation: dm-slide-in-end 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+[dir="ltr"] .animate-drawer-enter {
+  animation: dm-slide-in-start 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-dm-fade-up,
+  .animate-drawer-enter {
+    animation: none;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+/* Hide scrollbars on horizontal filter rails while keeping scrollability */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Subtle gold hairline sheen for brand signature dividers */
+.gold-hairline {
+  background: linear-gradient(90deg, transparent 0%, rgba(201, 162, 75, 0.55) 50%, transparent 100%);
+}

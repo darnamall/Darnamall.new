@@ -1,0 +1,311 @@
+rules_version = '2';
+
+// DARNA MALL — Independent Replica Hardened Firestore Security Rules
+// Super Owner (ROOT ADMIN): darna.market216@gmail.com (email_verified required)
+// Official Flouci & D17 Number: 28013199
+// IMPORTANT: Review and test these rules in the Firebase Emulator Suite before launching broadly.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Primitive helpers ----
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function isSuperOwner() {
+      return isVerified() && request.auth.token.email == 'darna.market216@gmail.com';
+    }
+    function isAdmin() {
+      return isSuperOwner() || (isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+    function isOwnerUid(uid) {
+      return isVerified() && request.auth.uid == uid;
+    }
+
+    // ---- Validation blueprints ----
+    function isValidUserPublic(d) {
+      return d.keys().hasAll(['uid', 'displayName', 'role', 'createdAt'])
+        && d.keys().hasOnly(['uid', 'displayName', 'bio', 'photoUrl', 'coverUrl', 'role', 'followersCount', 'followingCount', 'loyaltyPoints', 'createdAt', 'updatedAt'])
+        && d.uid is string && d.uid.size() <= 128
+        && d.displayName is string && d.displayName.size() >= 2 && d.displayName.size() <= 80
+        && d.role in ['customer', 'seller', 'moderator', 'admin', 'super_owner']
+        && (!('bio' in d) || (d.bio is string && d.bio.size() <= 400))
+        && (!('photoUrl' in d) || (d.photoUrl is string && d.photoUrl.size() <= 500))
+        && (!('coverUrl' in d) || (d.coverUrl is string && d.coverUrl.size() <= 500))
+        && (!('followersCount' in d) || (d.followersCount is number && d.followersCount >= 0))
+        && (!('followingCount' in d) || (d.followingCount is number && d.followingCount >= 0))
+        && (!('loyaltyPoints' in d) || (d.loyaltyPoints is number && d.loyaltyPoints >= 0));
+    }
+
+    function isValidStore(d) {
+      return d.keys().hasAll(['id', 'ownerId', 'name', 'type', 'status', 'createdAt'])
+        && d.keys().hasOnly(['id', 'ownerId', 'name', 'description', 'type', 'status', 'avatarUrl', 'coverUrl', 'specialties', 'contactPhone', 'deliveryInfo', 'rating', 'productsCount', 'ordersCount', 'featured', 'createdAt', 'updatedAt'])
+        && isValidId(d.id)
+        && isValidId(d.ownerId)
+        && d.name is string && d.name.size() >= 2 && d.name.size() <= 100
+        && d.type in ['classic', 'traiteur', 'clothing', 'fashion_sewing', 'handmade', 'home_business']
+        && d.status in ['pending', 'approved', 'suspended']
+        && (!('description' in d) || (d.description is string && d.description.size() <= 1200))
+        && (!('specialties' in d) || (d.specialties is list && d.specialties.size() <= 10));
+    }
+
+    function isValidProduct(d) {
+      return d.keys().hasAll(['id', 'storeId', 'ownerId', 'name', 'category', 'price', 'stock', 'createdAt'])
+        && d.keys().hasOnly(['id', 'storeId', 'ownerId', 'name', 'description', 'category', 'price', 'originalPrice', 'stock', 'images', 'sizes', 'colors', 'isExpress', 'isSeasonal', 'foodDetails', 'handmadeDetails', 'createdAt', 'updatedAt'])
+        && isValidId(d.id)
+        && isValidId(d.storeId)
+        && isValidId(d.ownerId)
+        && d.name is string && d.name.size() >= 2 && d.name.size() <= 140
+        && d.category is string && d.category.size() <= 40
+        && d.price is number && d.price > 0 && d.price <= 500000
+        && d.stock is number && d.stock >= 0 && d.stock <= 100000
+        && (!('images' in d) || (d.images is list && d.images.size() <= 8))
+        && (!('sizes' in d) || (d.sizes is list && d.sizes.size() <= 12))
+        && (!('colors' in d) || (d.colors is list && d.colors.size() <= 12));
+    }
+
+    function isValidOrder(d) {
+      return d.keys().hasAll(['id', 'customerId', 'storeId', 'sellerOwnerId', 'status', 'paymentMethod', 'paymentStatus', 'subtotal', 'discount', 'total', 'createdAt'])
+        && d.keys().hasOnly(['id', 'customerId', 'storeId', 'sellerOwnerId', 'status', 'paymentMethod', 'paymentStatus', 'paymentRef', 'subtotal', 'discount', 'shippingFee', 'total', 'items', 'deliveryInfo', 'rewardCode', 'createdAt', 'updatedAt'])
+        && isValidId(d.id)
+        && isValidId(d.customerId)
+        && isValidId(d.storeId)
+        && isValidId(d.sellerOwnerId)
+        && d.status in ['pending', 'confirmed', 'preparing', 'ready', 'shipped', 'delivered', 'cancelled']
+        && d.paymentMethod in ['flouci', 'd17']
+        && d.paymentStatus in ['awaiting_verification', 'approved', 'rejected']
+        && d.subtotal is number && d.subtotal >= 0
+        && d.discount is number && d.discount >= 0
+        && d.total is number && d.total >= 0
+        && (!('items' in d) || (d.items is list && d.items.size() >= 1 && d.items.size() <= 50));
+    }
+
+    function isValidPayment(d) {
+      return d.keys().hasAll(['id', 'orderId', 'payerId', 'method', 'officialNumber', 'transactionRef', 'amount', 'status', 'createdAt'])
+        && d.keys().hasOnly(['id', 'orderId', 'payerId', 'method', 'officialNumber', 'transactionRef', 'proofUrl', 'amount', 'status', 'reviewedBy', 'createdAt', 'updatedAt'])
+        && isValidId(d.id)
+        && isValidId(d.orderId)
+        && isValidId(d.payerId)
+        && d.method in ['flouci', 'd17']
+        && d.officialNumber == '28013199'
+        && d.transactionRef is string && d.transactionRef.size() >= 4 && d.transactionRef.size() <= 100
+        && d.amount is number && d.amount > 0
+        && d.status in ['pending', 'approved', 'rejected'];
+    }
+
+    // ---- Users (public profile + isolated PII) ----
+    match /users/{userId} {
+      allow get: if isValidId(userId);
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isOwnerUid(userId)
+        && isValidUserPublic(incoming())
+        && incoming().uid == userId
+        && incoming().role == 'customer'
+        && incoming().createdAt == request.time
+        && (!('loyaltyPoints' in incoming()) || incoming().loyaltyPoints == 0);
+      allow update: if isValidId(userId) && isValidUserPublic(incoming()) && (
+        isSuperOwner() ||
+        (isOwnerUid(userId)
+          && incoming().uid == existing().uid
+          && incoming().role == existing().role
+          && incoming().createdAt == existing().createdAt
+          && incoming().loyaltyPoints == existing().loyaltyPoints
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'bio', 'photoUrl', 'coverUrl', 'updatedAt'])
+          && incoming().updatedAt == request.time)
+      );
+      allow delete: if isSuperOwner();
+
+      match /private/{docId} {
+        allow read: if isOwnerUid(userId) || isAdmin();
+        allow write: if isOwnerUid(userId) || isSuperOwner();
+      }
+
+      // Owner-level following graph
+      match /followers/{followerId} {
+        allow get: if isValidId(userId) && isValidId(followerId);
+        allow list: if isSignedIn();
+        allow create: if isValidId(userId) && isValidId(followerId) && isOwnerUid(followerId) && followerId != userId;
+        allow delete: if isValidId(userId) && isValidId(followerId) && (isOwnerUid(followerId) || isAdmin());
+      }
+    }
+
+    // ---- Admins allowlist (Super Owner ONLY) ----
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwnerUid(adminUid) || isAdmin());
+      allow list: if isSuperOwner();
+      allow create, update, delete: if isSuperOwner() && isValidId(adminUid);
+    }
+
+    // ---- Stores ----
+    match /stores/{storeId} {
+      allow get: if isValidId(storeId) && (existing().status == 'approved' || isOwnerUid(existing().ownerId) || isAdmin());
+      allow list: if resource.data.status == 'approved' || (isSignedIn() && resource.data.ownerId == request.auth.uid) || isAdmin();
+      allow create: if isValidId(storeId) && isVerified() && isValidStore(incoming())
+        && incoming().id == storeId
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(storeId) && isValidStore(incoming()) && (
+        isAdmin() ||
+        (isOwnerUid(existing().ownerId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().status == existing().status
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'specialties', 'avatarUrl', 'coverUrl', 'contactPhone', 'deliveryInfo', 'updatedAt'])
+          && incoming().updatedAt == request.time)
+      );
+      allow delete: if isSuperOwner() || isAdmin();
+    }
+
+    // ---- Products ----
+    match /products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+      allow create: if isValidId(productId) && isVerified() && isValidProduct(incoming())
+        && incoming().id == productId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/stores/$(incoming().storeId))
+        && get(/databases/$(database)/documents/stores/$(incoming().storeId)).data.ownerId == request.auth.uid;
+      allow update: if isValidId(productId) && isValidProduct(incoming()) && (
+        isAdmin() ||
+        (isOwnerUid(existing().ownerId)
+          && incoming().storeId == existing().storeId
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'category', 'price', 'originalPrice', 'stock', 'images', 'sizes', 'colors', 'isExpress', 'isSeasonal', 'foodDetails', 'handmadeDetails', 'updatedAt'])
+          && incoming().updatedAt == request.time)
+      );
+      allow delete: if isValidId(productId) && (isOwnerUid(existing().ownerId) || isAdmin());
+    }
+
+    // ---- Orders (single-store, PII-restricted) ----
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (isOwnerUid(existing().customerId) || isOwnerUid(existing().sellerOwnerId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && (resource.data.customerId == request.auth.uid || resource.data.sellerOwnerId == request.auth.uid));
+      // Note: For full server-side price/total validation, invoke the trusted Cloud Function / backend route.
+      allow create: if isValidId(orderId) && isVerified() && isValidOrder(incoming())
+        && incoming().id == orderId
+        && incoming().customerId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().paymentStatus == 'awaiting_verification'
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/stores/$(incoming().storeId));
+      allow update: if isValidId(orderId) && isValidOrder(incoming()) && (
+        isAdmin() ||
+        (isOwnerUid(existing().sellerOwnerId)
+          && existing().status != 'delivered'
+          && existing().status != 'cancelled'
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          && incoming().updatedAt == request.time) ||
+        (isOwnerUid(existing().customerId)
+          && existing().status == 'pending'
+          && incoming().status == 'cancelled'
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          && incoming().updatedAt == request.time)
+      );
+      allow delete: if false;
+    }
+
+    // ---- Protected Payment Records (Flouci & D17: 28013199) ----
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && (isOwnerUid(existing().payerId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.payerId == request.auth.uid);
+      // Customers can only create a PENDING payment submission; never auto-approved.
+      allow create: if isValidId(paymentId) && isVerified() && isValidPayment(incoming())
+        && incoming().id == paymentId
+        && incoming().payerId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/orders/$(incoming().orderId));
+      // Only Admin / Super Owner can approve or reject payments.
+      allow update: if isValidId(paymentId) && isValidPayment(incoming()) && isAdmin()
+        && existing().status == 'pending'
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewedBy', 'updatedAt'])
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // ---- Negotiations ----
+    match /negotiations/{negId} {
+      allow get: if isValidId(negId) && (isOwnerUid(existing().customerId) || isOwnerUid(existing().sellerOwnerId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && (resource.data.customerId == request.auth.uid || resource.data.sellerOwnerId == request.auth.uid));
+      allow create: if isValidId(negId) && isVerified() && incoming().customerId == request.auth.uid;
+      allow update: if isValidId(negId) && (isOwnerUid(existing().customerId) || isOwnerUid(existing().sellerOwnerId) || isAdmin());
+      allow delete: if isAdmin();
+    }
+
+    // ---- Conversations & Messages ----
+    match /conversations/{convId} {
+      allow get: if isValidId(convId) && (request.auth.uid in existing().participantIds || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && request.auth.uid in resource.data.participantIds);
+      allow create: if isValidId(convId) && isVerified() && request.auth.uid in incoming().participantIds;
+      allow update: if isValidId(convId) && (request.auth.uid in existing().participantIds || isAdmin());
+
+      match /messages/{messageId} {
+        allow read: if isValidId(convId) && (request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participantIds || isAdmin());
+        allow create: if isValidId(convId) && isValidId(messageId) && isVerified()
+          && incoming().senderId == request.auth.uid
+          && request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participantIds;
+      }
+    }
+
+    // ---- Paid Featured Placements & Official Social Promotions ----
+    match /promotion_requests/{reqId} {
+      allow get: if isValidId(reqId) && (isOwnerUid(existing().ownerId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+      allow create: if isValidId(reqId) && isVerified() && incoming().ownerId == request.auth.uid && incoming().status == 'pending';
+      allow update: if isValidId(reqId) && isAdmin();
+      allow delete: if isSuperOwner();
+    }
+
+    match /social_promo_requests/{reqId} {
+      allow get: if isValidId(reqId) && (isOwnerUid(existing().ownerId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+      allow create: if isValidId(reqId) && isVerified() && incoming().ownerId == request.auth.uid && incoming().status == 'pending';
+      allow update: if isValidId(reqId) && isAdmin();
+      allow delete: if isSuperOwner();
+    }
+
+    // ---- Public Read-Only Collections Managed by HQ ----
+    match /awards/{weekId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /loyalty_rewards/{rewardId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /live_sessions/{sessionId} {
+      allow read: if true;
+      allow create, update: if isVerified();
+      allow delete: if isAdmin();
+    }
+
+    // ---- Immutable Audit Journal ----
+    match /audit_logs/{logId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && incoming().actorUid == request.auth.uid && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // ---- Centralized Platform Financial Settings (Super Owner ONLY) ----
+    match /platform_settings/{settingId} {
+      allow read: if settingId == 'public' || isAdmin();
+      allow write: if isSuperOwner();
+    }
+  }
+}

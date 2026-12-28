@@ -1,0 +1,182 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public profile metadata for a DARNA MALL user or store owner.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 80 },
+        "bio": { "type": "string", "maxLength": 400 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "coverUrl": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["customer", "seller", "moderator", "admin", "super_owner"] },
+        "followersCount": { "type": "number" },
+        "followingCount": { "type": "number" },
+        "loyaltyPoints": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "createdAt"]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Private PII isolated from public user profiles.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 20 },
+        "defaultAddress": { "type": "string", "maxLength": 300 },
+        "governorateId": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["email"]
+    },
+    "Store": {
+      "title": "Store",
+      "description": "Multi-vendor store document belonging to an owner.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 1200 },
+        "type": { "type": "string", "enum": ["classic", "traiteur", "clothing", "fashion_sewing", "handmade", "home_business"] },
+        "status": { "type": "string", "enum": ["pending", "approved", "suspended"] },
+        "rating": { "type": "number" },
+        "productsCount": { "type": "number" },
+        "ordersCount": { "type": "number" },
+        "featured": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "type", "status", "createdAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Marketplace product belonging to one store.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "storeId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 140 },
+        "category": { "type": "string", "maxLength": 40 },
+        "price": { "type": "number" },
+        "originalPrice": { "type": "number" },
+        "stock": { "type": "number" },
+        "isExpress": { "type": "boolean" },
+        "isSeasonal": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "storeId", "ownerId", "name", "category", "price", "stock", "createdAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Single-store customer order validated before confirmation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "storeId": { "type": "string", "maxLength": 128 },
+        "sellerOwnerId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "preparing", "ready", "shipped", "delivered", "cancelled"] },
+        "paymentMethod": { "type": "string", "enum": ["flouci", "d17"] },
+        "paymentStatus": { "type": "string", "enum": ["awaiting_verification", "approved", "rejected"] },
+        "subtotal": { "type": "number" },
+        "discount": { "type": "number" },
+        "total": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "customerId", "storeId", "sellerOwnerId", "status", "paymentMethod", "paymentStatus", "total", "createdAt"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Protected Flouci/D17 payment verification record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "payerId": { "type": "string", "maxLength": 128 },
+        "method": { "type": "string", "enum": ["flouci", "d17"] },
+        "officialNumber": { "type": "string", "enum": ["28013199"] },
+        "transactionRef": { "type": "string", "maxLength": 100 },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orderId", "payerId", "method", "officialNumber", "transactionRef", "amount", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public user profiles and owner metadata."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Private PII (email, phone, addresses)."
+    },
+    "/users/{ownerId}/followers/{followerId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-level social follow edges."
+    },
+    "/stores/{storeId}": {
+      "schema": { "$ref": "#/entities/Store" },
+      "description": "Approved public storefronts and pending merchant submissions."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Marketplace product catalog indexed by store and category."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Single-store orders restricted to customer, seller owner, and admins."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "Protected Flouci/D17 payment records requiring admin verification."
+    },
+    "/negotiations/{negId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Price negotiation threads between customer and seller."
+    },
+    "/conversations/{convId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Customer-seller chat conversations."
+    },
+    "/conversations/{convId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Messages inside a conversation."
+    },
+    "/promotion_requests/{reqId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "Paid featured placements (1d/3d/7d)."
+    },
+    "/social_promo_requests/{reqId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "Official Facebook/Instagram promotion requests."
+    },
+    "/awards/{weekId}": {
+      "schema": { "$ref": "#/entities/Store" },
+      "description": "Weekly DARNA AWARDS results."
+    },
+    "/loyalty_rewards/{rewardId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "DARNA FIDELITE redeemable rewards catalog."
+    },
+    "/live_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/Store" },
+      "description": "DARNA LIVE shopping streams."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Protected staff admin allowlist managed exclusively by Super Owner."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Immutable administrative activity journal."
+    },
+    "/platform_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "Protected centralized owner and Flouci/D17 configuration."
+    }
+  }
+}

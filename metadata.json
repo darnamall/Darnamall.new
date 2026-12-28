@@ -1,0 +1,6 @@
+{
+  "name": "Darna Mall | دارنا مول",
+  "description": "منصة دارنا مول للتسوق الإلكتروني في تونس — منتجات منزلية، إلكترونيات ذكية، مطبخ، عطور وأزياء مع الدفع عند الاستلام والتوصيل لكافة الولايات التونسية الـ 24.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
